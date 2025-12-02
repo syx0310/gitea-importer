@@ -86,11 +86,12 @@ Providers may require additional configuration (e.g., scopes, API base URLs). Su
 
 ## Roadmap
 
-- [ ] Finalize CLI UX and argument parsing.
-- [ ] Support GitHub -> Gitea and Gitea -> Gitea.
+- [x] Finalize CLI UX and argument parsing.
+- [x] Support GitHub -> Gitea and Gitea -> Gitea.
 - [ ] Support resume and error ignores.
 - [ ] Ship Docker image and Homebrew tap.
 - [ ] Support GitLab -> Gitea and Bitbucket -> Gitea
+- [ ] Support projects, packages
 
 ## Contributing
 
