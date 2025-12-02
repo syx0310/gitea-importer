@@ -241,7 +241,8 @@ func (p *Provider) Import(ctx context.Context, req base.ImportRequest) error {
 		return errors.New("repository clone address is required")
 	}
 
-	if req.TargetRepo.OwnerType == base.OwnerTypeOrg {
+	switch req.TargetRepo.OwnerType {
+	case base.OwnerTypeOrg:
 		_, resp, err := p.client.GetOrg(req.TargetRepo.Owner)
 		if err != nil {
 			if resp.StatusCode != 404 {
@@ -256,14 +257,14 @@ func (p *Provider) Import(ctx context.Context, req base.ImportRequest) error {
 				return fmt.Errorf("create target organization %q: %w", req.TargetRepo.Owner, err)
 			}
 		}
-	} else if req.TargetRepo.OwnerType == base.OwnerTypeUser {
+	case base.OwnerTypeUser:
 		_, resp, err := p.client.GetUserInfo(req.TargetRepo.Owner)
 		if err != nil {
 			if resp.StatusCode != 404 {
 				return fmt.Errorf("get target user %q: %w", req.TargetRepo.Owner, err)
 			}
 
-			var visibility giteaSDK.VisibleType = giteaSDK.VisibleTypePrivate
+			visibility := giteaSDK.VisibleTypePrivate
 			_, _, err = p.client.AdminCreateUser(giteaSDK.CreateUserOption{
 				LoginName:  req.TargetRepo.Owner,
 				Username:   req.TargetRepo.Owner,
@@ -275,7 +276,7 @@ func (p *Provider) Import(ctx context.Context, req base.ImportRequest) error {
 				return fmt.Errorf("create target user %q: %w", req.TargetRepo.Owner, err)
 			}
 		}
-	} else {
+	default:
 		return fmt.Errorf("unknown owner type %q for owner %q", req.TargetRepo.OwnerType, req.TargetRepo.Owner)
 	}
 
