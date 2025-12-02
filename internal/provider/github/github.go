@@ -26,7 +26,7 @@ var _ base.Provider = (*Provider)(nil)
 func New(baseURL string, auth string) (*Provider, error) {
 	token := parseToken(auth)
 	apiBase := strings.TrimRight(strings.TrimSpace(baseURL), "/")
-	if apiBase == "" {
+	if apiBase == "" || apiBase == "https://github.com" {
 		apiBase = defaultGitHubAPI
 	}
 
@@ -72,8 +72,8 @@ func (p *Provider) Scan(ctx context.Context, req base.ScanRequest) ([]base.Repos
 	switch req.Scope {
 	case base.ScopeRepo:
 		return p.scanRepo(ctx, req)
-	case base.ScopeOrg:
-		return p.scanOrg(ctx, req)
+	case base.ScopeOwner:
+		return p.scanOwner(ctx, req)
 	case base.ScopeInstance:
 		return p.scanInstance(ctx, req)
 	default:
@@ -86,10 +86,11 @@ func (p *Provider) Import(ctx context.Context, req base.ImportRequest) error {
 	return errors.New("github provider cannot migrate into gitea; configure a gitea target provider")
 }
 
-func convertRepo(ghRepo *github.Repository) base.Repository {
+func convertRepo(ownerType base.OwnerType, ghRepo *github.Repository) base.Repository {
 	return base.Repository{
 		ID:          fmt.Sprintf("%d", ghRepo.GetID()),
 		Owner:       ownerLogin(ghRepo),
+		OwnerType:   ownerType,
 		Name:        ghRepo.GetName(),
 		URL:         ghRepo.GetHTMLURL(),
 		CloneURL:    ghRepo.GetCloneURL(),
@@ -117,33 +118,83 @@ func (p *Provider) scanRepo(ctx context.Context, req base.ScanRequest) ([]base.R
 			}
 			return nil, fmt.Errorf("query repository: %w", err)
 		}
-		returnedRepos = append(returnedRepos, convertRepo(ghRepo))
+		tp := ghRepo.Owner.GetType()
+		var ownerType base.OwnerType
+		switch tp {
+		case "Organization":
+			ownerType = base.OwnerTypeOrg
+		case "User":
+			ownerType = base.OwnerTypeUser
+		default:
+			return nil, fmt.Errorf("unknown owner type %q for repository %s/%s", tp, owner, repo)
+		}
+		returnedRepos = append(returnedRepos, convertRepo(ownerType, ghRepo))
 	}
 
 	return returnedRepos, nil
 }
 
-func (p *Provider) scanOrg(ctx context.Context, req base.ScanRequest) ([]base.Repository, error) {
-	opt := &github.RepositoryListByOrgOptions{
+func (p *Provider) scanOwner(ctx context.Context, req base.ScanRequest) ([]base.Repository, error) {
+	owners := strings.Split(req.Reference, ",")
+	if len(owners) < 1 {
+		return nil, errors.New("no organization or user specified for scanning")
+	}
+
+	orgOpt := &github.RepositoryListByOrgOptions{
+		ListOptions: github.ListOptions{PerPage: 100},
+	}
+	userOpt := &github.RepositoryListByUserOptions{
 		ListOptions: github.ListOptions{PerPage: 100},
 	}
 
 	var allRepos []base.Repository
-	for _, org := range strings.Split(req.Reference, ",") {
-		for {
-			ghRepos, resp, err := p.client.Repositories.ListByOrg(ctx, org, opt)
+	for _, owner := range owners {
+		var ownerType base.OwnerType
+		_, resp, err := p.client.Organizations.Get(ctx, owner)
+		if err != nil {
+			if resp.StatusCode != 404 {
+				return nil, fmt.Errorf("get organization %q: %w", owner, err)
+			}
+			_, resp, err := p.client.Users.Get(ctx, owner)
 			if err != nil {
-				return nil, fmt.Errorf("list organization repositories: %w", err)
+				if resp.StatusCode != 404 {
+					return nil, fmt.Errorf("get user %q: %w", owner, err)
+				}
+				return nil, fmt.Errorf("organization or user %q not found", owner)
+			}
+			ownerType = base.OwnerTypeUser
+		} else {
+			ownerType = base.OwnerTypeOrg
+		}
+
+		for {
+			var ghRepos []*github.Repository
+			var resp *github.Response
+			var err error
+			if ownerType == base.OwnerTypeUser {
+				ghRepos, resp, err = p.client.Repositories.ListByUser(ctx, owner, userOpt)
+				if err != nil {
+					return nil, fmt.Errorf("list user repositories: %w", err)
+				}
+			} else {
+				ghRepos, resp, err = p.client.Repositories.ListByOrg(ctx, owner, orgOpt)
+				if err != nil {
+					return nil, fmt.Errorf("list organization repositories: %w", err)
+				}
 			}
 
 			for _, ghRepo := range ghRepos {
-				allRepos = append(allRepos, convertRepo(ghRepo))
+				allRepos = append(allRepos, convertRepo(ownerType, ghRepo))
 			}
 
 			if resp.NextPage == 0 {
 				break
 			}
-			opt.Page = resp.NextPage
+			if ownerType == base.OwnerTypeUser {
+				userOpt.Page = resp.NextPage
+			} else {
+				orgOpt.Page = resp.NextPage
+			}
 		}
 	}
 
@@ -163,7 +214,17 @@ func (p *Provider) scanInstance(ctx context.Context, req base.ScanRequest) ([]ba
 		}
 
 		for _, ghRepo := range ghRepos {
-			allRepos = append(allRepos, convertRepo(ghRepo))
+			tp := ghRepo.Owner.GetType()
+			var ownerType base.OwnerType
+			switch tp {
+			case "Organization":
+				ownerType = base.OwnerTypeOrg
+			case "User":
+				ownerType = base.OwnerTypeUser
+			default:
+				return nil, fmt.Errorf("unknown owner type %q for repository %s/%s", tp, *ghRepo.Owner.Login, *ghRepo.Name)
+			}
+			allRepos = append(allRepos, convertRepo(ownerType, ghRepo))
 			if ghRepo.GetID() > opt.Since {
 				opt.Since = ghRepo.GetID()
 			}

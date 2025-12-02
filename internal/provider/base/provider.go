@@ -18,6 +18,7 @@ const (
 type Repository struct {
 	ID          string
 	Owner       string
+	OwnerType   OwnerType
 	Name        string
 	URL         string
 	CloneURL    string

@@ -55,19 +55,19 @@ func Run(ctx context.Context, opts RunOptions) (*Plan, error) {
 		plan.SetPath(opts.PlanPath)
 	}*/
 	var orgName string
-	orgsMapping := make(map[string]string)
+	ownersMapping := make(map[string]string)
 	if opts.TargetReference != "" {
 		switch plan.Scope {
 		case base.ScopeRepo:
 			orgName = opts.TargetReference
-		case base.ScopeOrg:
-			sourceOrgs := strings.Split(opts.Reference, ",")
-			targetOrgs := strings.Split(opts.TargetReference, ",")
-			if len(sourceOrgs) != len(targetOrgs) {
+		case base.ScopeOwner:
+			sourceOwners := strings.Split(opts.Reference, ",")
+			targetOwners := strings.Split(opts.TargetReference, ",")
+			if len(sourceOwners) != len(targetOwners) {
 				return nil, fmt.Errorf("number of source and target organizations must match")
 			}
-			for i := 0; i < len(sourceOrgs); i++ {
-				orgsMapping[sourceOrgs[i]] = targetOrgs[i]
+			for i := 0; i < len(sourceOwners); i++ {
+				ownersMapping[sourceOwners[i]] = targetOwners[i]
 			}
 		}
 	}
@@ -85,8 +85,8 @@ func Run(ctx context.Context, opts RunOptions) (*Plan, error) {
 		var owner string
 		if orgName != "" {
 			owner = orgName
-		} else if mappedOrg, ok := orgsMapping[item.Owner]; ok {
-			owner = mappedOrg
+		} else if mappedOwner, ok := ownersMapping[item.Owner]; ok {
+			owner = mappedOwner
 		} else {
 			owner = item.Owner
 		}
@@ -94,6 +94,7 @@ func Run(ctx context.Context, opts RunOptions) (*Plan, error) {
 		targetRepo := base.Repository{
 			ID:          item.ID,
 			Owner:       owner,
+			OwnerType:   item.OwnerType,
 			Name:        item.Name,
 			URL:         item.URL,
 			CloneURL:    item.CloneURL,

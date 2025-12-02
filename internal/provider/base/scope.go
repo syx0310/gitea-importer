@@ -6,8 +6,8 @@ type Scope string
 const (
 	// ScopeRepo handles a single repository.
 	ScopeRepo Scope = "repo"
-	// ScopeOrg handles every repository within an organization.
-	ScopeOrg Scope = "org"
+	// ScopeOwner handles every repository within an organization.
+	ScopeOwner Scope = "owner"
 	// ScopeInstance covers every repository on an installation.
 	ScopeInstance Scope = "instance"
 )
@@ -15,7 +15,7 @@ const (
 // Valid reports whether the provided scope is a supported option.
 func (s Scope) Valid() bool {
 	switch s {
-	case ScopeRepo, ScopeOrg, ScopeInstance:
+	case ScopeRepo, ScopeOwner, ScopeInstance:
 		return true
 	default:
 		return false

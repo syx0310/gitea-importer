@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand"
 	"strings"
 
 	giteaSDK "code.gitea.io/sdk/gitea"
@@ -57,8 +58,8 @@ func (p *Provider) Scan(ctx context.Context, req base.ScanRequest) ([]base.Repos
 	switch req.Scope {
 	case base.ScopeRepo:
 		return p.scanRepo(ctx, req)
-	case base.ScopeOrg:
-		return p.scanOrg(ctx, req)
+	case base.ScopeOwner:
+		return p.scanOwner(ctx, req)
 	case base.ScopeInstance:
 		return p.scanInstance(ctx, req)
 	default:
@@ -72,6 +73,7 @@ func (p *Provider) scanRepo(ctx context.Context, req base.ScanRequest) ([]base.R
 		return nil, errors.New("no repository specified for scanning")
 	}
 	var returnedRepos []base.Repository
+	ownerTypes := make(map[string]base.OwnerType)
 	for _, repo := range repos {
 		repo = strings.TrimSpace(repo)
 		if repo == "" {
@@ -85,17 +87,31 @@ func (p *Provider) scanRepo(ctx context.Context, req base.ScanRequest) ([]base.R
 		if err != nil {
 			return nil, fmt.Errorf("get repository %q: %w", repo, err)
 		}
-		returnedRepos = append(returnedRepos, convertRepos([]*giteaSDK.Repository{r})...)
+		ownerType, ok := ownerTypes[r.Owner.UserName]
+		if !ok {
+			_, resp, err := p.client.GetOrg(r.Owner.UserName)
+			if err != nil {
+				if resp.StatusCode != 404 {
+					return nil, fmt.Errorf("get organization %q: %w", r.Owner.UserName, err)
+				}
+				ownerType = base.OwnerTypeUser
+			} else {
+				ownerType = base.OwnerTypeOrg
+			}
+			ownerTypes[r.Owner.UserName] = ownerType
+		}
+		returnedRepos = append(returnedRepos, convertRepos(ownerType, []*giteaSDK.Repository{r})...)
 	}
 	return returnedRepos, nil
 }
 
-func convertRepos(repos []*giteaSDK.Repository) []base.Repository {
+func convertRepos(ownerType base.OwnerType, repos []*giteaSDK.Repository) []base.Repository {
 	var result []base.Repository
 	for _, r := range repos {
 		result = append(result, base.Repository{
 			ID:          fmt.Sprintf("%d", r.ID),
 			Owner:       r.Owner.UserName,
+			OwnerType:   ownerType,
 			Name:        r.Name,
 			URL:         r.CloneURL,
 			CloneURL:    r.CloneURL,
@@ -106,35 +122,64 @@ func convertRepos(repos []*giteaSDK.Repository) []base.Repository {
 	return result
 }
 
-func (p *Provider) scanOrg(ctx context.Context, req base.ScanRequest) ([]base.Repository, error) {
-	orgs := strings.Split(req.Reference, ",")
-	if len(orgs) < 1 {
+func (p *Provider) scanOwner(ctx context.Context, req base.ScanRequest) ([]base.Repository, error) {
+	owners := strings.Split(req.Reference, ",")
+	if len(owners) < 1 {
 		return nil, errors.New("no organization specified for scanning")
 	}
 	var returnedRepos []base.Repository
-	for _, org := range orgs {
-		org = strings.TrimSpace(org)
-		if org == "" {
+	for _, owner := range owners {
+		owner = strings.TrimSpace(owner)
+		if owner == "" {
 			continue
 		}
 
-		page := 1
-		const pageSize = 100
-		for {
-			repos, _, err := p.client.ListOrgRepos(org, giteaSDK.ListOrgReposOptions{
-				ListOptions: giteaSDK.ListOptions{
-					Page:     page,
-					PageSize: pageSize,
-				},
-			})
-			if err != nil {
-				return nil, fmt.Errorf("list repos for org %q: %w", org, err)
+		var ownerType base.OwnerType
+		_, resp, err := p.client.GetOrg(owner)
+		if err != nil {
+			if resp.StatusCode != 404 {
+				return nil, fmt.Errorf("get organization %q: %w", owner, err)
 			}
-			returnedRepos = append(returnedRepos, convertRepos(repos)...)
+			_, resp, err := p.client.GetUserInfo(owner)
+			if err != nil {
+				if resp.StatusCode != 404 {
+					return nil, fmt.Errorf("get user %q: %w", owner, err)
+				}
+				return nil, fmt.Errorf("organization or user %q not found", owner)
+			}
+			ownerType = base.OwnerTypeUser
+		} else {
+			ownerType = base.OwnerTypeOrg
+		}
+
+		const pageSize = 100
+		for page := 1; ; page++ {
+			var repos []*giteaSDK.Repository
+			if ownerType == "user" {
+				repos, _, err = p.client.ListUserRepos(owner, giteaSDK.ListReposOptions{
+					ListOptions: giteaSDK.ListOptions{
+						Page:     page,
+						PageSize: pageSize,
+					},
+				})
+				if err != nil {
+					return nil, fmt.Errorf("list repos for user %q: %w", owner, err)
+				}
+			} else {
+				repos, _, err = p.client.ListOrgRepos(owner, giteaSDK.ListOrgReposOptions{
+					ListOptions: giteaSDK.ListOptions{
+						Page:     page,
+						PageSize: pageSize,
+					},
+				})
+				if err != nil {
+					return nil, fmt.Errorf("list repos for org %q: %w", owner, err)
+				}
+			}
+			returnedRepos = append(returnedRepos, convertRepos(ownerType, repos)...)
 			if len(repos) == 0 {
 				break
 			}
-			page++
 		}
 	}
 
@@ -143,8 +188,8 @@ func (p *Provider) scanOrg(ctx context.Context, req base.ScanRequest) ([]base.Re
 
 func (p *Provider) scanInstance(ctx context.Context, req base.ScanRequest) ([]base.Repository, error) {
 	var returnedRepos []base.Repository
-	page := 1
-	for {
+	ownerTypes := make(map[string]base.OwnerType)
+	for page := 1; ; page++ {
 		repos, _, err := p.client.ListMyRepos(giteaSDK.ListReposOptions{
 			ListOptions: giteaSDK.ListOptions{
 				Page:     page,
@@ -157,11 +202,36 @@ func (p *Provider) scanInstance(ctx context.Context, req base.ScanRequest) ([]ba
 		if len(repos) == 0 {
 			break
 		}
-		page++
-		returnedRepos = append(returnedRepos, convertRepos(repos)...)
+		for _, r := range repos {
+			ownerType, ok := ownerTypes[r.Owner.UserName]
+			if !ok {
+				_, resp, err := p.client.GetOrg(r.Owner.UserName)
+				if err != nil {
+					if resp.StatusCode != 404 {
+						return nil, fmt.Errorf("get organization %q: %w", r.Owner.UserName, err)
+					}
+					ownerType = "user"
+				} else {
+					ownerType = "org"
+				}
+				ownerTypes[r.Owner.UserName] = ownerType
+			}
+			returnedRepos = append(returnedRepos, convertRepos(ownerType, []*giteaSDK.Repository{r})...)
+		}
 	}
 
 	return returnedRepos, nil
+}
+
+// randomPassword generates a random password for newly created users.
+func randomPassword() string {
+	const length = 16
+	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()-_=+[]{}|;:,.<>?/`~"
+	b := make([]byte, length)
+	for i := range b {
+		b[i] = charset[rand.Intn(len(charset))]
+	}
+	return string(b)
 }
 
 // Import uses Gitea's migration API to import a repository.
@@ -169,6 +239,44 @@ func (p *Provider) Import(ctx context.Context, req base.ImportRequest) error {
 	cloneAddr := req.SourceCloneURL
 	if cloneAddr == "" {
 		return errors.New("repository clone address is required")
+	}
+
+	if req.TargetRepo.OwnerType == base.OwnerTypeOrg {
+		_, resp, err := p.client.GetOrg(req.TargetRepo.Owner)
+		if err != nil {
+			if resp.StatusCode != 404 {
+				return fmt.Errorf("get target organization %q: %w", req.TargetRepo.Owner, err)
+			}
+
+			_, _, err = p.client.CreateOrg(giteaSDK.CreateOrgOption{
+				Name:       req.TargetRepo.Owner,
+				Visibility: giteaSDK.VisibleTypePrivate, // TODO: follow the source org visibility
+			})
+			if err != nil {
+				return fmt.Errorf("create target organization %q: %w", req.TargetRepo.Owner, err)
+			}
+		}
+	} else if req.TargetRepo.OwnerType == base.OwnerTypeUser {
+		_, resp, err := p.client.GetUserInfo(req.TargetRepo.Owner)
+		if err != nil {
+			if resp.StatusCode != 404 {
+				return fmt.Errorf("get target user %q: %w", req.TargetRepo.Owner, err)
+			}
+
+			var visibility giteaSDK.VisibleType = giteaSDK.VisibleTypePrivate
+			_, _, err = p.client.AdminCreateUser(giteaSDK.CreateUserOption{
+				LoginName:  req.TargetRepo.Owner,
+				Username:   req.TargetRepo.Owner,
+				Password:   randomPassword(),                                    // TODO: generate a secure random password and communicate it to the user
+				Email:      fmt.Sprintf("%s@example.com", req.TargetRepo.Owner), // TODO: get real email from source if possible
+				Visibility: &visibility,                                         // TODO: follow the source user visibility
+			})
+			if err != nil {
+				return fmt.Errorf("create target user %q: %w", req.TargetRepo.Owner, err)
+			}
+		}
+	} else {
+		return fmt.Errorf("unknown owner type %q for owner %q", req.TargetRepo.OwnerType, req.TargetRepo.Owner)
 	}
 
 	opt := giteaSDK.MigrateRepoOption{

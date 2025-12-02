@@ -47,7 +47,7 @@ $ importer run \
     --target-type gitea \
     --target-url https://gitea.example.com \
     --target-auth pat://GITEA_TOKEN \
-    --target-orgs example \
+    --target-owners example \
     --plan ./plans/github-repo.json
 ```
 
@@ -58,11 +58,11 @@ $ importer run \
     --source-type github \
     --source-url https://github.com \
     --source-auth pat://GH_TOKEN \
-    --source-orgs example1,example2 \
+    --source-owners example1,example2 \
     --target-type gitea \
     --target-url https://gitea.example.com \
     --target-auth pat://GITEA_TOKEN \
-    --target-orgs example1,example2 \
+    --target-owners example1,example2 \
     --plan ./plans/github-repo.json
 ```
 

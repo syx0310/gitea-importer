@@ -47,18 +47,19 @@ type Plan struct {
 
 // PlanItem is a unit of work executed during migration.
 type PlanItem struct {
-	ID          string     `json:"id"`
-	Owner       string     `json:"owner"`
-	Name        string     `json:"name"`
-	URL         string     `json:"url,omitempty"`
-	CloneURL    string     `json:"clone_url,omitempty"`
-	Description string     `json:"description,omitempty"`
-	Private     bool       `json:"private"`
-	Status      ItemStatus `json:"status"`
-	Attempts    int        `json:"attempts"`
-	LastError   string     `json:"last_error,omitempty"`
-	StartedAt   time.Time  `json:"started_at,omitempty"`
-	FinishedAt  time.Time  `json:"finished_at,omitempty"`
+	ID          string         `json:"id"`
+	Owner       string         `json:"owner"`
+	OwnerType   base.OwnerType `json:"owner_type,omitempty"`
+	Name        string         `json:"name"`
+	URL         string         `json:"url,omitempty"`
+	CloneURL    string         `json:"clone_url,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Private     bool           `json:"private"`
+	Status      ItemStatus     `json:"status"`
+	Attempts    int            `json:"attempts"`
+	LastError   string         `json:"last_error,omitempty"`
+	StartedAt   time.Time      `json:"started_at,omitempty"`
+	FinishedAt  time.Time      `json:"finished_at,omitempty"`
 }
 
 func NewSourcePlan(scope base.Scope, source base.ProviderRef) *Plan {
@@ -85,6 +86,7 @@ func (p *Plan) AddRepository(repo base.Repository) {
 	item := PlanItem{
 		ID:          repo.ID,
 		Owner:       repo.Owner,
+		OwnerType:   repo.OwnerType,
 		Name:        repo.Name,
 		URL:         repo.URL,
 		CloneURL:    repo.CloneURL,
