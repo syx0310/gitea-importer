@@ -11,6 +11,7 @@ type Type string
 
 const (
 	TypeGitHub Type = "github"
+	TypeGitLab Type = "gitlab"
 	TypeGitea  Type = "gitea"
 )
 
@@ -71,6 +72,8 @@ func ParseType(value string) (Type, error) {
 	switch strings.ToLower(strings.TrimSpace(value)) {
 	case string(TypeGitHub):
 		return TypeGitHub, nil
+	case string(TypeGitLab):
+		return TypeGitLab, nil
 	case string(TypeGitea):
 		return TypeGitea, nil
 	default:

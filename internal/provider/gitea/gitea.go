@@ -309,6 +309,8 @@ func mapService(t base.Type) giteaSDK.GitServiceType {
 	switch t {
 	case base.TypeGitHub:
 		return giteaSDK.GitServiceGithub
+	case base.TypeGitLab:
+		return giteaSDK.GitServiceGitlab
 	case base.TypeGitea:
 		return giteaSDK.GitServiceGitea
 	default:
