@@ -32,7 +32,7 @@ func init() {
 func commonProviderFlags(prefix string, requireID bool, requireAuth bool) []cli.Flag {
 	title := titleCase(prefix)
 	return []cli.Flag{
-		&cli.StringFlag{Name: prefix + "-type", Value: defaultTypeValue(prefix), Usage: fmt.Sprintf("%s provider type (github, gitea)", title)},
+		&cli.StringFlag{Name: prefix + "-type", Value: defaultTypeValue(prefix), Usage: fmt.Sprintf("%s provider type (github, gitlab, gitea)", title)},
 		&cli.StringFlag{Name: prefix + "-url", Usage: fmt.Sprintf("%s API base URL", title)},
 		&cli.StringFlag{Name: prefix + "-auth", Usage: fmt.Sprintf("%s authentication URI (e.g. pat://TOKEN)", title)},
 	}

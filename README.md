@@ -3,7 +3,7 @@
 Gitea Importer CLI is a command-line tool for migrating repositories, organizations, or entire installations from third-party Git hosting providers into Gitea. It is designed to streamline large-scale migrations by providing a unified workflow, robust authentication options, and resumable data transfer.
 
 ## Key Features
-- **Multi-provider support:** Import from GitHub, Gitea instances (cloud or self-hosted).
+- **Multi-provider support:** Import from GitHub, GitLab, or Gitea instances (cloud or self-hosted).
 - **Flexible scopes:** Migrate single repositories, organization-wide projects, or full instances in one command.
 - **Two-phase workflow:** Generate a persisted migration plan before executing transfers so large moves are predictable and resumable.
 
@@ -97,10 +97,12 @@ Providers may require additional configuration (e.g., scopes, API base URLs). Su
 ## Roadmap
 
 - [x] Finalize CLI UX and argument parsing.
-- [x] Support GitHub -> Gitea and Gitea -> Gitea.
+- [x] Support GitHub -> Gitea
+- [x] Support GitLab -> Gitea
+- [x] Support Gitea -> Gitea.
 - [ ] Support resume and error ignores.
 - [ ] Ship Docker image and Homebrew tap.
-- [ ] Support GitLab -> Gitea and Bitbucket -> Gitea
+- [ ] Support Bitbucket -> Gitea
 - [ ] Support projects, packages
 
 ## Contributing
