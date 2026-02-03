@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand"
 	"strings"
+	"time"
 
 	giteaSDK "code.gitea.io/sdk/gitea"
 
@@ -16,7 +17,7 @@ import (
 type Provider struct {
 	baseURL string
 	token   string
-	client  *giteaSDK.Client
+	client  apiClient
 }
 
 var _ base.Provider = (*Provider)(nil)
@@ -280,26 +281,66 @@ func (p *Provider) Import(ctx context.Context, req base.ImportRequest) error {
 		return fmt.Errorf("unknown owner type %q for owner %q", req.TargetRepo.OwnerType, req.TargetRepo.Owner)
 	}
 
+	mirrorInterval := ""
+	if req.Mirror {
+		mirrorInterval = req.MirrorInterval
+	}
+
 	opt := giteaSDK.MigrateRepoOption{
-		RepoName:     req.TargetRepo.Name,
-		RepoOwner:    req.TargetRepo.Owner,
-		CloneAddr:    cloneAddr,
-		Service:      mapService(req.Source.Type),
-		Private:      req.TargetRepo.Private,
-		Description:  req.TargetRepo.Description,
-		Wiki:         true,
-		Milestones:   true,
-		Labels:       true,
-		Issues:       true,
-		PullRequests: true,
-		Releases:     true,
-		LFS:          true,
-		AuthToken:    req.Source.Auth,
+		RepoName:       req.TargetRepo.Name,
+		RepoOwner:      req.TargetRepo.Owner,
+		CloneAddr:      cloneAddr,
+		Service:        mapService(req.Source.Type),
+		Private:        req.TargetRepo.Private,
+		Description:    req.TargetRepo.Description,
+		Mirror:         req.Mirror,
+		MirrorInterval: mirrorInterval,
+		Wiki:           req.MigrateWiki,
+		Milestones:     req.MigrateMilestones,
+		Labels:         req.MigrateLabels,
+		Issues:         req.MigrateIssues,
+		PullRequests:   req.MigratePullRequests,
+		Releases:       req.MigrateReleases,
+		LFS:            req.MigrateLFS,
+		AuthToken:      req.Source.Auth,
 	}
 
 	p.client.SetContext(ctx)
 	if _, _, err := p.client.MigrateRepo(opt); err != nil {
 		return fmt.Errorf("gitea migrate repo: %w", err)
+	}
+
+	if req.Mirror && req.MirrorWait {
+		startedAt := time.Now().UTC()
+
+		if _, err := p.client.MirrorSync(req.TargetRepo.Owner, req.TargetRepo.Name); err != nil {
+			return fmt.Errorf("gitea mirror sync %s/%s: %w", req.TargetRepo.Owner, req.TargetRepo.Name, err)
+		}
+
+		deadline := time.Now().Add(req.MirrorWaitTimeout)
+		for {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if time.Now().After(deadline) {
+				return fmt.Errorf("timeout waiting for mirror sync on %s/%s after %s", req.TargetRepo.Owner, req.TargetRepo.Name, req.MirrorWaitTimeout)
+			}
+
+			repo, _, err := p.client.GetRepo(req.TargetRepo.Owner, req.TargetRepo.Name)
+			if err != nil {
+				return fmt.Errorf("get repo %s/%s: %w", req.TargetRepo.Owner, req.TargetRepo.Name, err)
+			}
+
+			if !repo.MirrorUpdated.IsZero() && repo.MirrorUpdated.After(startedAt) {
+				break
+			}
+
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(req.MirrorWaitPoll):
+			}
+		}
 	}
 
 	return nil

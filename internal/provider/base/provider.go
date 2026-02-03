@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // Type identifies the upstream platform.
@@ -42,10 +43,22 @@ type Scanner interface {
 
 // ImportRequest holds data required to import a single repository.
 type ImportRequest struct {
-	PlanID         string
-	TargetRepo     Repository
-	Source         ProviderRef
-	SourceCloneURL string
+	PlanID              string
+	TargetRepo          Repository
+	Source              ProviderRef
+	SourceCloneURL      string
+	Mirror              bool
+	MirrorInterval      string
+	MirrorWait          bool
+	MirrorWaitTimeout   time.Duration
+	MirrorWaitPoll      time.Duration
+	MigrateWiki         bool
+	MigrateIssues       bool
+	MigrateLabels       bool
+	MigratePullRequests bool
+	MigrateMilestones   bool
+	MigrateReleases     bool
+	MigrateLFS          bool
 }
 
 // Importer is capable of moving repositories into the target system.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"gitea.com/gitea/importer/internal/provider"
 	"gitea.com/gitea/importer/internal/provider/base"
@@ -12,11 +13,23 @@ import (
 // RunOptions configures the combined scan + migrate execution.
 type RunOptions struct {
 	ScanOptions
-	TargetType      string
-	TargetURL       string
-	TargetAuth      string
-	TargetReference string
-	Resume          bool
+	TargetType          string
+	TargetURL           string
+	TargetAuth          string
+	TargetReference     string
+	Mirror              bool
+	MirrorInterval      string
+	MirrorWait          bool
+	MirrorWaitTimeout   time.Duration
+	MirrorWaitPoll      time.Duration
+	MigrateWiki         bool
+	MigrateIssues       bool
+	MigrateLabels       bool
+	MigratePullRequests bool
+	MigrateMilestones   bool
+	MigrateReleases     bool
+	MigrateLFS          bool
+	Resume              bool
 }
 
 func (opts RunOptions) GetTargetProvider() (base.Provider, error) {
@@ -103,10 +116,22 @@ func Run(ctx context.Context, opts RunOptions) (*Plan, error) {
 		}
 
 		req := base.ImportRequest{
-			PlanID:         plan.Path(),
-			TargetRepo:     targetRepo,
-			Source:         source.Reference(),
-			SourceCloneURL: item.CloneURL,
+			PlanID:              plan.Path(),
+			TargetRepo:          targetRepo,
+			Source:              source.Reference(),
+			SourceCloneURL:      item.CloneURL,
+			Mirror:              opts.Mirror,
+			MirrorInterval:      opts.MirrorInterval,
+			MirrorWait:          opts.MirrorWait,
+			MirrorWaitTimeout:   opts.MirrorWaitTimeout,
+			MirrorWaitPoll:      opts.MirrorWaitPoll,
+			MigrateWiki:         opts.MigrateWiki,
+			MigrateIssues:       opts.MigrateIssues,
+			MigrateLabels:       opts.MigrateLabels,
+			MigratePullRequests: opts.MigratePullRequests,
+			MigrateMilestones:   opts.MigrateMilestones,
+			MigrateReleases:     opts.MigrateReleases,
+			MigrateLFS:          opts.MigrateLFS,
 		}
 
 		if err := target.Import(ctx, req); err != nil {
